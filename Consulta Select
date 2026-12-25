@@ -1,0 +1,17 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA02
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa02.
+
+SELECT matnr, mtart, meins
+FROM mara
+UP TO 10 ROWS
+INTO TABLE @DATA(lt_materiales).
+
+LOOP AT lt_materiales ASSIGNING FIELD-SYMBOL(<fs_material>).
+  WRITE: / 'Material......: ',<fs_material>-matnr.
+  WRITE: / 'Mtart.........: ',<fs_material>-mtart.
+  WRITE: / 'Meins.........: ',<fs_material>-meins.
+ENDLOOP.
