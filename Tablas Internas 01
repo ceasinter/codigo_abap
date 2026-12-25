@@ -1,0 +1,61 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA01
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa01.
+
+TYPES: BEGIN OF ty_empleado,
+         id     TYPE i,
+         nombre TYPE string,
+         activo TYPE abap_bool,
+       END OF ty_empleado.
+
+TYPES tty_empleado TYPE STANDARD TABLE OF ty_empleado
+                                       WITH EMPTY KEY
+                                       WITH NON-UNIQUE SORTED KEY key_activo COMPONENTS activo.
+
+
+DATA(lt_empleados) = VALUE tty_empleado(
+( id = 1 nombre = 'Pedro Pérez' activo = abap_true )
+( id = 2 nombre = 'Camila Diaz' activo = abap_false )
+( id = 3 nombre = 'Juan Carlos Medina' activo = abap_true )
+).
+
+DATA(lt_activos) = FILTER #( lt_empleados USING KEY key_activo WHERE activo = abap_true ).
+DATA(lt_inactivos) = FILTER #( lt_empleados USING KEY key_activo WHERE activo = abap_false ).
+
+WRITE: / 'Empleados Activos'.
+WRITE: /1(50) sy-uline.
+*LOOP AT lt_empleados ASSIGNING FIELD-SYMBOL(<fs_empleado>).
+*WHERE activo = abap_true.
+WRITE: / 'CON FIELD-SYMBOL'.
+LOOP AT lt_activos ASSIGNING FIELD-SYMBOL(<fs_activos>).
+  WRITE: / 'Id.........: ', <fs_activos>-id.
+  WRITE: / 'Nombre.....: ', <fs_activos>-nombre.
+ENDLOOP.
+
+WRITE: / 'CON INTO DATA'.
+LOOP AT lt_activos INTO DATA(ls_activos).
+  WRITE: / 'Id.........: ', ls_activos-id.
+  WRITE: / 'Nombre.....: ', ls_activos-nombre.
+ENDLOOP.
+SKIP 2.
+
+
+WRITE: / 'Empleados Inactivos'.
+WRITE: /1(50) sy-uline.
+*LOOP AT lt_empleados INTO DATA(ls_empledos).
+*WHERE activo = abap_false.
+WRITE: / 'CON FIELD-SYMBOL'.
+LOOP AT lt_inactivos ASSIGNING FIELD-SYMBOL(<fs_inactivos>).
+  WRITE: / 'Id.......: ', <fs_inactivos>-id.
+  WRITE: / 'Nombre...: ', <fs_inactivos>-nombre.
+ENDLOOP.
+
+WRITE: / 'CON INTO DATA'.
+LOOP AT lt_inactivos INTO DATA(ls_inactivos).
+  WRITE: / 'Id......: ', ls_inactivos-id.
+  WRITE: / 'Nombre..: ', ls_inactivos-nombre.
+ENDLOOP.
+
