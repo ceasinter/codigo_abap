@@ -1,0 +1,28 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA04
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa04.
+
+DATA lv_matnr TYPE mara-matnr.
+SELECT-OPTIONS s_matnr FOR lv_matnr.
+
+SELECT a~matnr, a~mtart, a~meins, b~maktx
+FROM mara AS a
+INNER JOIN makt AS b
+ON a~matnr = b~matnr
+WHERE a~matnr IN @s_matnr AND b~spras = @sy-langu
+INTO TABLE @DATA(lt_materiales).
+
+IF line_exists( lt_materiales[ 1 ] ).
+  DATA(ls_primero) = lt_materiales[ 1 ].
+  WRITE: / 'El primer material encontrado es:', ls_primero-maktx.
+ENDIF.
+
+LOOP AT lt_materiales INTO DATA(ls_materiales).
+  WRITE: / 'Material...: ', ls_materiales-matnr.
+  WRITE: / 'mtart......: ', ls_materiales-mtart.
+  WRITE: / 'Meins......: ', ls_materiales-meins.
+  WRITE: / 'maktx......: ', ls_materiales-maktx.
+ENDLOOP.
