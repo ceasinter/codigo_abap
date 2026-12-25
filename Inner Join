@@ -1,0 +1,24 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA03
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa03.
+
+PARAMETERS p_matnr TYPE mara-matnr.
+
+SELECT SINGLE a~matnr, a~mtart, a~meins, b~maktx
+FROM mara AS a
+INNER JOIN makt AS b
+ON a~matnr = b~matnr
+WHERE a~matnr = @p_matnr AND b~spras = @sy-langu
+INTO @data(ls_material).
+
+IF sy-subrc = 0.
+  WRITE: / 'Material...: ', ls_material-matnr.
+  WRITE: / 'mtart......: ', ls_material-mtart.
+  WRITE: / 'Meins......: ', ls_material-meins.
+  WRITE: / 'maktx......: ', ls_material-maktx.
+ELSE.
+  WRITE: / 'Material no encontrado....'.
+ENDIF.
