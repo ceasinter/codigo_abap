@@ -1,0 +1,64 @@
+REPORT z_excepciones.
+*----------------------------------------------------------------------*
+* Ejemplo 03: Excepciones personalizadas y bloque TRY / CATCH / CLEANUP
+*----------------------------------------------------------------------*
+
+CLASS zcx_limite_credito DEFINITION INHERITING FROM cx_static_check.
+  PUBLIC SECTION.
+    DATA mv_disponible TYPE p LENGTH 13 DECIMALS 2.
+    DATA mv_solicitado TYPE p LENGTH 13 DECIMALS 2.
+ENDCLASS.
+
+CLASS zcl_validador_credito DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS validar
+      IMPORTING iv_disponible TYPE decfloat34
+                iv_solicitado TYPE decfloat34
+      RETURNING VALUE(rv_aprobado) TYPE abap_bool.
+ENDCLASS.
+
+CLASS zcl_validador_credito IMPLEMENTATION.
+  METHOD validar.
+    IF iv_solicitado <= 0.
+      RAISE EXCEPTION TYPE zcx_limite_credito
+        EXPORTING
+          text = 'El importe solicitado debe ser mayor que cero.'.
+    ENDIF.
+
+    IF iv_solicitado > iv_disponible.
+      RAISE EXCEPTION TYPE zcx_limite_credito
+        EXPORTING
+          text = |Límite excedido: solicitado { iv_solicitado } EUR > disponible { iv_disponible } EUR.|.
+    ENDIF.
+
+    rv_aprobado = abap_true.
+  ENDMETHOD.
+ENDCLASS.
+
+*--- Caso 1: Operación válida ---*
+TRY.
+    DATA(lv_ok) = zcl_validador_credito=>validar( iv_disponible = 15000 iv_solicitado = 4500 ).
+    IF lv_ok = abap_true.
+      cl_demo_output=>write( 'Caso 1: Solicitud de 4500 EUR aprobada correctamente.' ).
+    ENDIF.
+  CATCH zcx_limite_credito INTO DATA(lx_err1).
+    cl_demo_output=>write( |Error inesperado: { lx_err1->get_text( ) }| ).
+ENDTRY.
+
+*--- Caso 2: Excepción controlada con CLEANUP ---*
+TRY.
+    zcl_validador_credito=>validar( iv_disponible = 5000 iv_solicitado = 12000 ).
+  CATCH zcx_limite_credito INTO DATA(lx_err2).
+    cl_demo_output=>write( |Caso 2 capturado (ZCX_LIMITE_CREDITO): { lx_err2->get_text( ) }| ).
+  CLEANUP.
+    cl_demo_output=>write( 'CLEANUP: Recursos temporales de validación liberados.' ).
+ENDTRY.
+
+*--- Caso 3: División entre cero estándar ---*
+TRY.
+    DATA(lv_ratio) = 100 / 0.
+    cl_demo_output=>write( lv_ratio ).
+  CATCH cx_sy_zerodivide INTO DATA(lx_div).
+    cl_demo_output=>write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_div->get_text( ) }| ).
+ENDTRY.
+cl_demo_output=>display( ).
