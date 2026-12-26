@@ -1,0 +1,60 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PRACTICA
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_practica.
+
+TYPES: BEGIN OF ty_producto,
+         id          TYPE i,
+         descripcion TYPE string,
+         precio      TYPE p LENGTH 8 DECIMALS 2,
+         stock       TYPE i,
+       END OF ty_producto.
+
+DATA: lt_productos TYPE STANDARD TABLE OF ty_producto,
+      ls_productos TYPE ty_producto.
+
+ls_productos-id = 1.
+ls_productos-descripcion = 'Laptop'.
+ls_productos-precio = '1250.00'.
+ls_productos-stock = 12.
+APPEND ls_productos TO lt_productos.
+
+ls_productos-id = 2.
+ls_productos-descripcion = 'Teléfono'.
+ls_productos-precio = '435.00'.
+ls_productos-stock = 25.
+APPEND ls_productos TO lt_productos.
+
+ls_productos-id = 3.
+ls_productos-descripcion = 'Cargador'.
+ls_productos-precio = '85.50'.
+ls_productos-stock = 45.
+APPEND ls_productos TO lt_productos.
+
+ls_productos-id = 4.
+ls_productos-descripcion = 'Cable USB'.
+ls_productos-precio = '18.50'.
+ls_productos-stock = 40.
+APPEND ls_productos TO lt_productos.
+
+ls_productos-id = 5.
+ls_productos-descripcion = 'Monitor'.
+ls_productos-precio = '990.00'.
+ls_productos-stock = 4.
+APPEND ls_productos TO lt_productos.
+
+LOOP AT lt_productos INTO ls_productos.
+  WRITE: / ls_productos-id,
+           ls_productos-descripcion,
+           ls_productos-precio,
+           ls_productos-stock.
+ENDLOOP.
+
+READ TABLE lt_productos INTO ls_productos WITH KEY id = 8.
+IF sy-subrc = 0.
+  WRITE: / 'Se ha encontrado el producto con ID 3..: ', ls_productos-descripcion.
+ELSE.
+  WRITE: 'No se ha encontrado producto con ID 3'.
+ENDIF.
