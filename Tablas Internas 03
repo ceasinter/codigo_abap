@@ -1,0 +1,49 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA05
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa05.
+
+*----------------------------------------------------------------------*
+* Ejemplo 04: Tablas internas, tipos estructurados y agregación moderna
+*----------------------------------------------------------------------*
+
+TYPES: BEGIN OF ty_linea_pedido,
+         sku       TYPE string,
+         categoria TYPE string,
+         cantidad  TYPE i,
+         precio    TYPE p LENGTH 13 DECIMALS 2,
+       END OF ty_linea_pedido.
+
+TYPES tt_lineas TYPE STANDARD TABLE OF ty_linea_pedido WITH EMPTY KEY.
+
+DATA(lt_lineas) = VALUE tt_lineas(
+  ( sku = 'SENS-01' categoria = 'HARDWARE' cantidad = 8  precio = 240 )
+  ( sku = 'VALV-04' categoria = 'HARDWARE' cantidad = 3  precio = 680 )
+  ( sku = 'TELE-09' categoria = 'IOT'      cantidad = 10 precio = 415 )
+  ( sku = 'CABL-00' categoria = 'DESC'     cantidad = 0  precio = 20  )
+).
+
+* Eliminar registros con cantidad = 0
+DELETE lt_lineas WHERE cantidad = 0.
+
+* Ordenar por precio unitario descendente
+SORT lt_lineas BY precio DESCENDING.
+
+cl_demo_output=>write( |Líneas válidas tras depuración: { lines( lt_lineas ) }| ).
+
+DATA(lv_total_hw) = 0.
+LOOP AT lt_lineas INTO DATA(ls_linea) WHERE categoria = 'HARDWARE'.
+  DATA(lv_subtotal) = ls_linea-cantidad * ls_linea-precio.
+  lv_total_hw += lv_subtotal.
+  cl_demo_output=>write( |[{ sy-tabix }] { ls_linea-sku } \| Cant: { ls_linea-cantidad } \| Subtotal: { lv_subtotal } EUR| ).
+ENDLOOP.
+
+cl_demo_output=>write( |Total categoría HARDWARE: { lv_total_hw } EUR| ).
+
+READ TABLE lt_lineas INTO DATA(ls_iot) WITH KEY categoria = 'IOT'.
+IF sy-subrc = 0.
+  cl_demo_output=>write( |Producto IOT encontrado: { ls_iot-sku } ({ ls_iot-precio } EUR)| ).
+ENDIF.
+cl_demo_output=>display( ).
