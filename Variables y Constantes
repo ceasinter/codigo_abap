@@ -1,0 +1,51 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA08
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa08.
+* @openabap-package: ZLAB_AGORA
+* @openabap-type: PROG
+* @openabap-title: Curso 1 · L01: Variables, Constantes, Tipos y SY-*
+
+*----------------------------------------------------------------------*
+*   1) Declarar variables de forma clásica (DATA lv_x TYPE ...) y moderna
+*      con inferencia de tipo (DATA(lv_y) = ...).
+*   2) Usar CONSTANTS para valores inmutables (ej. tasa de IVA).
+*   3) Realizar operaciones aritméticas y redondeo con round( ).
+*   4) Consultar variables de sistema estándar: sy-datum, sy-uzeit, sy-uname.
+*----------------------------------------------------------------------*
+
+" 1. CONSTANTS: valores fijos que no cambian durante la ejecución
+"    Nota SAP real: en TYPE p especifica siempre LENGTH y DECIMALS
+"    (sin DECIMALS, SAP redondea a 0 decimales y pierde los céntimos).
+CONSTANTS lc_tasa_iva TYPE p LENGTH 5 DECIMALS 2 VALUE 21.
+CONSTANTS lc_moneda   TYPE string VALUE 'EUR'.
+CONSTANTS lc_descuento TYPE p DECIMALS 2 VALUE '10.00'.
+
+
+" 2. Declaración clásica de variables elementales (convención lv_ = local variable)
+DATA lv_alumno   TYPE string VALUE 'Estudiante Agora'.
+DATA lv_unidades TYPE i VALUE 4.
+DATA lv_precio   TYPE p LENGTH 13 DECIMALS 2 VALUE 125.
+DATA lv_activo   TYPE abap_bool VALUE abap_true.
+
+" 3. Declaración inline moderna (ABAP 7.40+): el compilador infiere el tipo
+DATA(lv_subtotal) = lv_unidades * lv_precio.
+DATA(lv_iva)      = round( val = lv_subtotal * lc_tasa_iva / 100 dec = 2 ).
+DATA(lv_total)    = lv_subtotal + lv_iva.
+DATA(lv_total_dto) = lv_subtotal - ( lv_subtotal * lc_descuento / 100 ).
+
+
+" 4. Salida en un REPORT real: usa cl_demo_output=>write( ) o WRITE /
+"    (out->write( ) pertenece exclusivamente a clases ABAP Cloud IF_OO_ADT_CLASSRUN)
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 01: VARIABLES Y TIPOS ===' ).
+cl_demo_output=>write( |Alumno: { lv_alumno } · Matrícula activa: { lv_activo }| ).
+cl_demo_output=>write( |Cálculo -> { lv_unidades } uds x { lv_precio } { lc_moneda } = { lv_subtotal } { lc_moneda }| ).
+cl_demo_output=>write( |IVA ({ lc_tasa_iva }%): { lv_iva DECIMALS = 2 } { lc_moneda }| ).
+cl_demo_output=>write( |Total factura: { lv_total DECIMALS = 2 } { lc_moneda }| ).
+cl_demo_output=>write( |Total Descuento: { lv_total_dto }| ).
+
+" 5. Variables de sistema (estructura SY disponible en todo programa ABAP)
+cl_demo_output=>write( |Sistema -> Fecha: { sy-datum } · Hora: { sy-uzeit } · Usuario: { sy-uname }| ).
+cl_demo_output=>display( ).
