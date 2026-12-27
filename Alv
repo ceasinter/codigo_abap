@@ -1,0 +1,82 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA13
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT ZCEAS_PROGRAMA13.
+* Tema: Informes Clásicos — Pantalla de Selección, Eventos y Open ALV
+*
+TABLES: zlab_products.
+
+SELECTION-SCREEN BEGIN OF BLOCK b_filtros WITH FRAME TITLE 'Curso 2 · Filtros de Catálogo Sintético'.
+  SELECT-OPTIONS: s_prod FOR zlab_products-product_id DEFAULT 'PRD-101' TO 'PRD-104'.
+  PARAMETERS: p_cat   TYPE string DEFAULT 'HARDWARE',
+              p_maxpr TYPE p LENGTH 13 DECIMALS 2 DEFAULT 1000 OBLIGATORY,
+              p_alv   AS CHECKBOX DEFAULT 'X'.
+SELECTION-SCREEN END OF BLOCK b_filtros.
+
+INITIALIZATION.
+  SET TITLEBAR 'Academia Agora — Informe Clásico de Catálogo y Open ALV'.
+  SET PF-STATUS 'ZLAB_STANDARD'.
+
+AT SELECTION-SCREEN.
+  IF p_maxpr <= 0.
+    MESSAGE 'El precio máximo debe ser mayor que cero.' TYPE 'E'.
+  ENDIF.
+
+TOP-OF-PAGE.
+  FORMAT COLOR COL_HEADING INTENSIFIED ON.
+  WRITE: / 'ACADEMIA ZLAB_AGORA · INFORME DE CATÁLOGO DE PRODUCTOS'.
+  WRITE: / |Categoría: { p_cat } · Precio máx: { p_maxpr } EUR · Fecha: { sy-datum }|.
+  FORMAT RESET.
+  ULINE.
+
+START-OF-SELECTION.
+  DATA lt_productos TYPE STANDARD TABLE OF zlab_products.
+  DATA lv_valor_inv TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
+
+  SELECT product_id, sku, name, category, unit_price, currency, stock
+    FROM zlab_products
+    WHERE product_id IN @s_prod
+      AND unit_price <= @p_maxpr
+    ORDER BY unit_price DESCENDING
+    INTO TABLE @lt_productos.
+
+  IF lines( lt_productos ) = 0.
+    MESSAGE 'No hay productos que cumplan el criterio seleccionado.' TYPE 'W'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  LOOP AT lt_productos INTO DATA(ls_prod).
+    IF p_cat IS NOT INITIAL AND ls_prod-category <> p_cat.
+      CONTINUE.
+    ENDIF.
+    DATA(lv_val_linea) = ls_prod-unit_price * ls_prod-stock.
+    lv_valor_inv += lv_val_linea.
+    IF ls_prod-stock < 40.
+      FORMAT COLOR COL_NEGATIVE INTENSIFIED OFF.
+    ELSE.
+      FORMAT COLOR COL_POSITIVE INTENSIFIED OFF.
+    ENDIF.
+    WRITE: / |{ ls_prod-product_id } · { ls_prod-sku } · { ls_prod-name } · Precio: { ls_prod-unit_price } { ls_prod-currency } · Stock: { ls_prod-stock }|.
+  ENDLOOP.
+
+  FORMAT RESET.
+  ULINE.
+  FORMAT COLOR COL_TOTAL INTENSIFIED ON.
+  WRITE: / |VALORACIÓN TOTAL DE INVENTARIO FILTRADO: { lv_valor_inv DECIMALS = 2 } EUR|.
+  FORMAT RESET.
+
+  IF p_alv = abap_true.
+    DATA lo_alv TYPE REF TO cl_salv_table.
+    cl_salv_table=>factory(
+      IMPORTING r_salv_table = lo_alv
+      CHANGING  t_table      = lt_productos
+    ).
+    lo_alv->get_display_settings( )->set_list_header( 'Open ALV — Catálogo Sintético ZLAB_PRODUCTS' ).
+    lo_alv->get_functions( )->set_all( abap_true ).
+    lo_alv->get_columns( )->set_optimize( abap_true ).
+    lo_alv->display( ).
+  ENDIF.
+
+  MESSAGE |Informe generado con { lines( lt_productos ) } producto(s).| TYPE 'S'.
