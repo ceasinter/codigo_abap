@@ -1,0 +1,92 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA10
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa10.
+* Tema: Estructuras (Work Areas) y Tablas Internas en Memoria
+*
+* Objetivos de aprendizaje:
+*   1) Definir tipos estructurados (TYPES: BEGIN OF ... END OF) y tipos
+*      de tabla (TYPES tt_* TYPE STANDARD TABLE OF ... WITH EMPTY KEY).
+*   2) Poblar tablas internas con VALUE #( ) y APPEND.
+*   3) Filtrar, ordenar, leer y eliminar filas con LOOP AT ... WHERE,
+*      SORT, READ TABLE (revisando sy-subrc) y DELETE.
+*----------------------------------------------------------------------*
+
+TYPES: BEGIN OF ty_modulo_curso,
+         codigo TYPE string,
+         titulo TYPE string,
+         nivel  TYPE string,
+         horas  TYPE i,
+       END OF ty_modulo_curso.
+
+TYPES tt_modulos TYPE STANDARD TABLE OF ty_modulo_curso WITH EMPTY KEY.
+
+" 1. Inicialización declarativa moderna con constructor VALUE
+DATA(lt_modulos) = VALUE tt_modulos(
+  ( codigo = 'M01' titulo = 'Sintaxis Base y Tipos'     nivel = 'BASICO'     horas = 6 )
+  ( codigo = 'M02' titulo = 'Tablas Internas y SQL'     nivel = 'INTERMEDIO' horas = 10 )
+  ( codigo = 'M03' titulo = 'ABAP Orientado a Objetos'  nivel = 'AVANZADO'   horas = 14 )
+  ( codigo = 'M04' titulo = 'Borrador Obsoleto'         nivel = 'ARCHIVADO'  horas = 0 )
+).
+
+" 2. Añadir una fila dinámicamente con APPEND VALUE
+APPEND VALUE ty_modulo_curso(
+  codigo = 'M05'
+  titulo = 'Open CDS y ABAP Cloud'
+  nivel  = 'AVANZADO'
+  horas  = 12
+) TO lt_modulos.
+
+APPEND VALUE ty_modulo_curso(
+  codigo = 'M06'
+  titulo = 'Open CDS y ABAP Cloud'
+  nivel  = 'INTERMEDIO'
+  horas  = 8
+) TO lt_modulos.
+
+" 3. Depurar registros obsoletos y ordenar por horas descendentes
+DELETE lt_modulos WHERE horas = 0.
+SORT lt_modulos BY horas DESCENDING.
+
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 04: TABLAS INTERNAS ===' ).
+cl_demo_output=>write( |Catálogo activo ({ lines( lt_modulos ) } módulos):| ).
+
+DATA(lv_total_horas) = 0.
+LOOP AT lt_modulos INTO DATA(ls_mod).
+  lv_total_horas += ls_mod-horas.
+  cl_demo_output=>write( |  [{ sy-tabix }] { ls_mod-codigo } · { ls_mod-titulo } ({ ls_mod-nivel }) -> { ls_mod-horas }h| ).
+ENDLOOP.
+cl_demo_output=>write( |Duración total del itinerario: { lv_total_horas } horas| ).
+
+" 4. Búsqueda puntual con READ TABLE y verificación obligatoria de sy-subrc
+READ TABLE lt_modulos INTO DATA(ls_buscado) WITH KEY codigo = 'M03'.
+IF sy-subrc = 0.
+  cl_demo_output=>write( |READ TABLE OK (sy-subrc=0): encontrado "{ ls_buscado-titulo }" ({ ls_buscado-horas }h)| ).
+ELSE.
+  cl_demo_output=>write( |READ TABLE sin resultados (sy-subrc={ sy-subrc })| ).
+ENDIF.
+
+" 5. Recorrido filtrado con LOOP AT ... WHERE
+cl_demo_output=>write( 'Módulos de nivel AVANZADO:' ).
+LOOP AT lt_modulos INTO DATA(ls_adv) WHERE nivel = 'AVANZADO'.
+  cl_demo_output=>write( |  * { ls_adv-codigo } - { ls_adv-titulo }| ).
+ENDLOOP.
+
+" 6. Horas Totales de Módulos con horas >= 10.
+cl_demo_output=>write( 'MÓDULOS CON HORAS MAYORES O IGUALES A 10' ).
+DATA(lv_horas_mayores_10) = 0.
+LOOP AT lt_modulos INTO DATA(ls_horasten) WHERE horas >= 10.
+  lv_horas_mayores_10 += ls_horasten-horas.
+  cl_demo_output=>write( |  Módulo: { ls_horasten-codigo } - { ls_horasten-titulo } ({ ls_horasten-nivel }) -> { ls_horasten-horas }h| ).
+*  cl_demo_output=>write( | Módulo : { ls_horasten-codigo } - { ls_horasten-titulo } - { ls_horasten-nivel } - { ls_horasten-horas }| ).
+ENDLOOP.
+cl_demo_output=>write( |Total de horas (módulos >= 10h): { lv_horas_mayores_10 } horas| ).
+cl_demo_output=>display( ).
+
+*----------------------------------------------------------------------*
+* RETO PRÁCTICO PARA EL ALUMNO:
+*   Añade un módulo M06 de nivel 'INTERMEDIO' con 8 horas y calcula
+*   las horas totales solo de los módulos que tengan horas >= 10.
+*----------------------------------------------------------------------*
