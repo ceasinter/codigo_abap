@@ -1,0 +1,52 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA16
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa16.
+
+TYPES: BEGIN OF ty_producto,
+         nombre TYPE c LENGTH 20,
+         precio TYPE p LENGTH 8 DECIMALS 2,
+       END OF ty_producto.
+
+TYPES tty_productos TYPE STANDARD TABLE OF ty_producto WITH EMPTY KEY.
+PARAMETERS: p_prod TYPE c LENGTH 20 OBLIGATORY LOWER CASE.
+CONSTANTS lc_moneda TYPE string VALUE 'USD'.
+
+DATA(lt_productos) = VALUE tty_productos(
+( nombre = 'Producto 01' precio = '2530.25' )
+( nombre = 'Producto 02' precio = '1450.75' )
+( nombre = 'Producto 03' precio = '370.75' )
+).
+
+WRITE: / 'Listado de Productos con Precios mayores a 500'.
+ULINE.
+LOOP AT lt_productos INTO DATA(ls_producto) WHERE precio > 500.
+  WRITE: / ls_producto-nombre, ls_producto-precio, lc_moneda.
+ENDLOOP.
+
+SKIP.
+ULINE.
+WRITE: / 'Buscar Producto y mostrar precio'.
+" Buscar producto y mostrar precio.
+TRY.
+    DATA(ls_prod) = lt_productos[ nombre = p_prod ].
+    WRITE: / 'Producto.......:', ls_prod-nombre,
+           / 'Precio actual..:', ls_prod-precio.
+
+  CATCH cx_sy_itab_line_not_found.
+    WRITE: / 'Producto no encontrado'.
+ENDTRY.
+
+SKIP.
+ULINE.
+
+" Modificar precio a un producto.
+ASSIGN lt_productos[ nombre = p_prod ] TO FIELD-SYMBOL(<fs_prod>).
+IF <fs_prod> IS ASSIGNED.
+  <fs_prod>-precio = <fs_prod>-precio * '1.10'.
+  WRITE: / 'Precio Actualizado +10%...:', <fs_prod>-precio.
+ELSE.
+  WRITE: / 'Producto No Encontrado'.
+ENDIF.
