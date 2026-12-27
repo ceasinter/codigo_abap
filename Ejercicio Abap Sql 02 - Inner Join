@@ -1,0 +1,44 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA18
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa18.
+
+DATA: lv_carrid TYPE sflight-carrid.
+SELECT-OPTIONS: s_carrid FOR lv_carrid.
+
+START-OF-SELECTION.
+
+  SELECT f~carrid, f~connid, f~fldate, f~price, f~currency,
+         c~carrname
+  FROM sflight AS f
+  INNER JOIN scarr AS c
+  ON f~carrid = c~carrid
+  WHERE f~carrid IN @s_carrid
+  INTO TABLE @DATA(lt_vuelos).
+
+  IF sy-subrc = 0.
+    TRY.
+        cl_salv_table=>factory(
+          IMPORTING
+            r_salv_table = DATA(lo_alv)
+          CHANGING
+            t_table      = lt_vuelos
+        ).
+
+        " Opcional: Activar botones estándar (ordenar, filtrar, exportar a Excel)
+        lo_alv->get_functions( )->set_all( abap_true ).
+
+        " Opcional: Ajustar el ancho de las columnas automáticamente
+        lo_alv->get_columns( )->set_optimize( abap_true ).
+
+        " 3. Mostrar el reporte en pantalla
+        lo_alv->display( ).
+
+      CATCH cx_salv_msg INTO DATA(lx_msg).
+        MESSAGE lx_msg->get_text( ) TYPE 'E'.
+    ENDTRY.
+  ELSE.
+    MESSAGE 'No se encontraron vuelos para los criterios ingresados.' TYPE 'I'.
+  ENDIF.
