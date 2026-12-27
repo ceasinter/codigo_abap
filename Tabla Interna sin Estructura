@@ -1,0 +1,20 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA19
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa19.
+
+TYPES ty_numeros TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+
+DATA(lt_numeros) = VALUE ty_numeros( ( 10 ) ( 25 ) ( 40 ) ).
+
+" 2. Recorrer la tabla filtrando directamente en el LOOP
+" MOSTRAR LOS NÚMEROS MAYORES A 15 DENTRO DE LA TABLA.
+WRITE: / 'Mostrar Números mayores a 15'.
+ULINE.
+LOOP AT lt_numeros INTO DATA(lv_numero) WHERE table_line > 15.
+  WRITE: / |Número......: { lv_numero }|.
+ENDLOOP.
+
+
