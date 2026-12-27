@@ -1,0 +1,85 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA11
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa11.
+* Tema: Modularización Clásica — Subrutinas FORM y Módulos de Función
+*
+* Objetivos de aprendizaje:
+*   1) Reutilizar lógica con FORM ... USING / CHANGING y PERFORM.
+*   2) Definir e invocar módulos FUNCTION con CALL FUNCTION.
+*   3) Controlar errores clásicos mediante RAISE y EXCEPTIONS (sy-subrc).
+*----------------------------------------------------------------------*
+
+" 1. Subrutina local clásica (FORM / ENDFORM)
+FORM calcular_precio_final
+  USING    iv_base    TYPE decfloat34
+           iv_dto_pct TYPE decfloat34
+  CHANGING cv_final   TYPE decfloat34.
+  DATA(lv_dto) = round( val = iv_base * iv_dto_pct / 100 dec = 2 ).
+  cv_final = iv_base - lv_dto.
+ENDFORM.
+
+START-OF-SELECTION.
+  cl_demo_output=>write( '=== CURSO 2 · LECCIÓN 01: MODULARIZACIÓN ===' ).
+
+  " Invocación de subrutina FORM (tipo corregido a decfloat34)
+  DATA lv_matricula TYPE decfloat34 VALUE 0.
+  PERFORM calcular_precio_final USING 600 15 CHANGING lv_matricula.
+
+  cl_demo_output=>write( |PERFORM calcular_precio_final (600 EUR - 15%): { lv_matricula DECIMALS = 2 } EUR| ).
+
+  " Caso A: CALL FUNCTION exitoso (sy-subrc = 0)
+  DATA lv_libres TYPE i.
+  DATA lv_estado TYPE string.
+
+  CALL FUNCTION 'Z_AGO_VALIDAR_CUPO'
+    EXPORTING
+      iv_inscritos         = 18
+      iv_capacidad         = 25
+    IMPORTING
+      ev_plazas_libres     = lv_libres
+      ev_estado            = lv_estado
+    EXCEPTIONS
+      parametros_invalidos = 1
+      aula_completa        = 2
+      OTHERS               = 3.
+
+  cl_demo_output=>write( |CALL FUNCTION Caso A -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Libres={ lv_libres }| ).
+
+  " Caso B: CALL FUNCTION con excepción clásica aula_completa (sy-subrc = 2)
+  CALL FUNCTION 'Z_AGO_VALIDAR_CUPO'
+    EXPORTING
+      iv_inscritos         = 25
+      iv_capacidad         = 25
+    IMPORTING
+      ev_plazas_libres     = lv_libres
+      ev_estado            = lv_estado
+    EXCEPTIONS
+      parametros_invalidos = 1
+      aula_completa        = 2
+      OTHERS               = 3.
+
+  IF sy-subrc = 2.
+    cl_demo_output=>write( 'CALL FUNCTION Caso B -> sy-subrc=2 capturado: el aula ha alcanzado su aforo máximo.' ).
+  ENDIF.
+
+  " Caso C: CALL FUNCTION pasando iv_capacidad = 0 y comprobar que sy-subrc devuelve 1.
+  CALL FUNCTION 'Z_AGO_VALIDAR_CUPO'
+    EXPORTING
+      iv_inscritos         = 25
+      iv_capacidad         = 0
+    IMPORTING
+      ev_plazas_libres     = lv_libres
+      ev_estado            = lv_estado
+    EXCEPTIONS
+      parametros_invalidos = 1
+      aula_completa        = 2
+      OTHERS               = 3.
+
+  IF sy-subrc = 1.
+    cl_demo_output=>write( 'CALL FUNCTION Caso C -> sy-subrc=1 capturado: parámetros inválidos.' ).
+  ENDIF.
+
+  cl_demo_output=>display( ).
