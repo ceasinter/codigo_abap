@@ -1,0 +1,23 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA15
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa15.
+
+PARAMETERS: p_precio TYPE p LENGTH 8 DECIMALS 2 OBLIGATORY.
+
+*DATA: lv_precio    TYPE p DECIMALS 2 VALUE '750.00',
+DATA:  lv_descuento TYPE i.
+
+IF p_precio > 1000.
+  lv_descuento = 15.
+ELSE.
+  lv_descuento = 5.
+ENDIF.
+DATA(lv_monto_descuento) = ( p_precio * lv_descuento ) / 100.
+DATA(lv_total) = p_precio - lv_monto_descuento.
+WRITE: / 'Precio...: ', p_precio,
+       / 'Descuento aplicado.: ', lv_descuento, '%',
+       / 'Total..............: ', lv_total.
+
