@@ -1,0 +1,68 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA14
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT ZCEAS_PROGRAMA14.
+* Tema: Programación Funcional en ABAP 7.40+ (FOR, REDUCE, GROUP BY)
+*
+* Objetivos de aprendizaje:
+*   1) Transformar y filtrar tablas en una sola expresión con VALUE + FOR.
+*   2) Calcular sumatorios y contadores sin bucles manuales usando REDUCE.
+*   3) Agrupar registros por clave analítica con LOOP AT ... GROUP BY.
+*----------------------------------------------------------------------*
+
+TYPES: BEGIN OF ty_venta,
+         region  TYPE string,
+         cliente TYPE string,
+         importe TYPE p LENGTH 13 DECIMALS 2,
+         estado  TYPE string,
+       END OF ty_venta.
+
+TYPES tt_ventas TYPE STANDARD TABLE OF ty_venta WITH EMPTY KEY.
+
+DATA(lt_ventas) = VALUE tt_ventas(
+  ( region = 'EMEA' cliente = 'Norte S.A.'   importe = 3200 estado = 'CERRADA' )
+  ( region = 'EMEA' cliente = 'Iberia Tech'  importe = 1850 estado = 'CERRADA' )
+  ( region = 'LATAM' cliente = 'Andes Lab'   importe = 2700 estado = 'CERRADA' )
+  ( region = 'LATAM' cliente = 'Delta Corp'  importe = 950  estado = 'ANULADA' )
+  ( region = 'EMEA' cliente = 'Nordic Grid'  importe = 4100 estado = 'CERRADA' )
+).
+
+cl_demo_output=>write( '=== CURSO 4 · LECCIÓN 01: ABAP 7.40+ FUNCIONAL ===' ).
+
+" 1. Proyección funcional con VALUE + FOR ... WHERE (solo ventas CERRADA)
+DATA(lt_validas) = VALUE tt_ventas(
+  FOR ls_v IN lt_ventas WHERE ( estado = 'CERRADA' )
+  ( ls_v )
+).
+cl_demo_output=>write( |Ventas válidas (FOR ... WHERE): { lines( lt_validas ) } de { lines( lt_ventas ) }| ).
+
+" 2. Agregación funcional con REDUCE (sin variables acumuladoras mutables)
+DATA(lv_facturacion) = REDUCE decfloat34(
+  INIT suma = 0
+  FOR ls_ok IN lt_validas
+  NEXT suma = suma + ls_ok-importe
+).
+DATA(lv_max_venta) = REDUCE decfloat34(
+  INIT maxv = 0
+  FOR ls_ok IN lt_validas
+  NEXT maxv = nmax( val1 = maxv val2 = ls_ok-importe )
+).
+cl_demo_output=>write( |REDUCE Facturación total: { lv_facturacion DECIMALS = 2 } EUR · Venta máxima: { lv_max_venta DECIMALS = 2 } EUR| ).
+
+" 3. Agrupación analítica por región con LOOP AT ... GROUP BY
+cl_demo_output=>write( 'Desglose analítico por región (LOOP AT ... GROUP BY):' ).
+LOOP AT lt_validas INTO DATA(ls_row)
+  GROUP BY ( region = ls_row-region ) INTO DATA(ls_grupo).
+
+  DATA(lv_sub_region) = 0.
+  DATA(lv_num_ops) = 0.
+  LOOP AT GROUP ls_grupo INTO DATA(ls_miembro).
+    lv_sub_region += ls_miembro-importe.
+    lv_num_ops += 1.
+  ENDLOOP.
+
+  cl_demo_output=>write( |  Región { ls_grupo-region }: { lv_num_ops } operaciones · Subtotal { lv_sub_region DECIMALS = 2 } EUR| ).
+ENDLOOP.
+cl_demo_output=>display( ).
