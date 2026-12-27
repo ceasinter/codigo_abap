@@ -1,0 +1,81 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA09
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT ZCEAS_PROGRAMA09.
+
+* Tema: Estructuras de Control de Flujo y Expresiones Condicionales
+*
+* Objetivos de aprendizaje:
+*   1) Evaluar condiciones con IF / ELSEIF / ELSE y CASE / WHEN.
+*   2) Simplificar asignaciones usando COND #( ) y SWITCH #( ).
+*   3) Iterar con DO ... TIMES y WHILE usando sy-index, CONTINUE y EXIT.
+*----------------------------------------------------------------------*
+
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 03: CONTROL DE FLUJO ===' ).
+
+" 1. IF / ELSEIF / ELSE clásico
+DATA(lv_nota) = 86.
+DATA lv_calificacion TYPE string.
+
+IF lv_nota >= 90.
+  lv_calificacion = 'Sobresaliente'.
+ELSEIF lv_nota >= 75.
+  lv_calificacion = 'Notable'.
+ELSEIF lv_nota >= 50.
+  lv_calificacion = 'Aprobado'.
+ELSE.
+  lv_calificacion = 'Necesita refuerzo'.
+ENDIF.
+cl_demo_output=>write( |Evaluación IF -> Nota: { lv_nota } => { lv_calificacion }| ).
+
+" 2. Equivalente moderno en una sola expresión: COND
+DATA(lv_badge) = COND string(
+  WHEN lv_nota >= 90 THEN 'ORO'
+  WHEN lv_nota >= 75 THEN 'PLATA'
+  WHEN lv_nota >= 50 THEN 'BRONCE'
+  ELSE 'EN_PROGRESO'
+).
+cl_demo_output=>write( |Insignia COND -> { lv_badge }| ).
+
+" 3. CASE y SWITCH para valores discretos
+DATA(lv_nivel_codigo) = 'B2'.
+DATA(lv_ruta) = SWITCH string( lv_nivel_codigo
+  WHEN 'A1' THEN 'Curso 1: Principiante'
+  WHEN 'B1' THEN 'Curso 2: Intermedio'
+  WHEN 'B2' THEN 'Curso 3: Avanzado OO'
+  WHEN 'C1' THEN 'Curso 4: Experto ABAP Cloud'
+  ELSE 'Nivel personalizado'
+).
+cl_demo_output=>write( |Itinerario SWITCH ({ lv_nivel_codigo }) -> { lv_ruta }| ).
+
+" 4. Bucle DO ... TIMES con sy-index, CONTINUE (saltar pares) y EXIT
+DATA(lv_suma_impares) = 0.
+DO 10 TIMES.
+  DATA(lv_resto) = sy-index MOD 2.
+  IF lv_resto = 0.
+    CONTINUE.
+  ENDIF.
+  lv_suma_impares += sy-index.
+  IF sy-index = 7.
+    cl_demo_output=>write( |Bucle DO detenido anticipadamente en sy-index={ sy-index } con EXIT.| ).
+    EXIT.
+  ENDIF.
+ENDDO.
+cl_demo_output=>write( |Suma acumulada de impares (1+3+5+7) = { lv_suma_impares }| ).
+
+" 5. Bucle WHILE controlado por condición
+DATA(lv_cuenta) = 3.
+WHILE lv_cuenta > 0.
+  cl_demo_output=>write( |Cuenta atrás WHILE: { lv_cuenta }...| ).
+  lv_cuenta -= 1.
+ENDWHILE.
+cl_demo_output=>write( 'Despegue completado.' ).
+cl_demo_output=>display( ).
+
+*----------------------------------------------------------------------*
+* RETO PRÁCTICO PARA EL ALUMNO:
+*   Quita el bloque IF sy-index = 7 ... EXIT para sumar todos los
+*   impares del 1 al 10 y comprueba que el resultado pasa a ser 25.
+*----------------------------------------------------------------------*
