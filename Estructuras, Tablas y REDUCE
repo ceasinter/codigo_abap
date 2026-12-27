@@ -39,7 +39,6 @@ ENDLOOP.
 SKIP.
 WRITE:  |Suma de Precios mayores a 15,00..: { lv_total_precios }|.
 
-
 SKIP.
 ULINE.
 WRITE: / 'Productos con precios mayores a 15. Usando REDUCE'.
