@@ -22,7 +22,7 @@ DATA lv_calificacion TYPE string.
 IF lv_nota >= 90.
   lv_calificacion = 'Sobresaliente'.
 ELSEIF lv_nota >= 75.
-  lv_calificacion = 'Notable'.
+  lv_califgit icacion = 'Notable'.
 ELSEIF lv_nota >= 50.
   lv_calificacion = 'Aprobado'.
 ELSE.
@@ -74,8 +74,3 @@ ENDWHILE.
 cl_demo_output=>write( 'Despegue completado.' ).
 cl_demo_output=>display( ).
 
-*----------------------------------------------------------------------*
-* RETO PRÁCTICO PARA EL ALUMNO:
-*   Quita el bloque IF sy-index = 7 ... EXIT para sumar todos los
-*   impares del 1 al 10 y comprueba que el resultado pasa a ser 25.
-*----------------------------------------------------------------------*
