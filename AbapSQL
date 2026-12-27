@@ -1,0 +1,74 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA12
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT ZCEAS_PROGRAMA12.
+* Tema: ABAP SQL Moderno (@host variables) y Control Transaccional LUW
+*
+* Tablas sintéticas del laboratorio:
+*   ZLAB_ORDERS, ZLAB_PRODUCTS, ZLAB_CUSTOMERS
+*
+* Objetivos de aprendizaje:
+*   1) Consultar conjuntos con SELECT ... INTO TABLE @DATA(...) y variables
+*      de host con prefijo @.
+*   2) Usar SELECT SINGLE, ORDER BY, UP TO n ROWS y SELECT COUNT(*).
+*   3) Modificar datos con INSERT/UPDATE y entender ROLLBACK WORK vs COMMIT WORK.
+*----------------------------------------------------------------------*
+
+cl_demo_output=>write( '=== CURSO 2 · LECCIÓN 02: ABAP SQL Y LUW ===' ).
+
+" 1. SELECT con variable host (@lv_min_importe) y ordenación descendente
+DATA(lv_min_importe) = 1500.
+SELECT order_id, customer_id, net_amount, status
+  FROM zlab_orders
+  WHERE net_amount >= @lv_min_importe
+  ORDER BY net_amount DESCENDING
+  INTO TABLE @DATA(lt_grandes).
+
+cl_demo_output=>write( |Pedidos >= { lv_min_importe } EUR: { sy-dbcnt } registros (sy-subrc={ sy-subrc })| ).
+LOOP AT lt_grandes INTO DATA(ls_ord).
+  cl_demo_output=>write( |  -> { ls_ord-order_id } · Cliente { ls_ord-customer_id } · { ls_ord-net_amount } EUR [{ ls_ord-status }]| ).
+ENDLOOP.
+
+" 2. SELECT SINGLE para recuperar un único registro por clave
+SELECT SINGLE customer_id, company_name, country, tier
+  FROM zlab_customers
+  WHERE customer_id = 'CUST-001'
+  INTO @DATA(ls_cliente).
+
+IF sy-subrc = 0.
+  cl_demo_output=>write( |SELECT SINGLE -> { ls_cliente-company_name } ({ ls_cliente-country }) · Tier: { ls_cliente-tier }| ).
+ENDIF.
+
+" 3. Práctica transaccional LUW: INSERT + UPDATE + ROLLBACK WORK
+"    (mantiene la BD limpia al deshacer la operación de prueba)
+SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_total_antes).
+
+DATA(ls_prueba) = VALUE #(
+  order_id    = 'ORD-AGORA-99'
+  customer_id = 'CUST-002'
+  product_id  = 'PRD-102'
+  quantity    = 3
+  net_amount  = 2040
+  currency    = 'EUR'
+  status      = 'DRAFT'
+  created_on  = sy-datum
+).
+
+INSERT zlab_orders FROM @ls_prueba.
+UPDATE zlab_orders SET status = 'APPROVED' WHERE order_id = 'ORD-AGORA-99'.
+
+SELECT SINGLE order_id, status, net_amount
+  FROM zlab_orders
+  WHERE order_id = 'ORD-AGORA-99'
+  INTO @DATA(ls_verif).
+SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_total_durante).
+
+cl_demo_output=>write( |Dentro de la LUW -> { ls_verif-order_id }={ ls_verif-status } · Total filas: { lv_total_durante }| ).
+
+" Revertimos la transacción de práctica con ROLLBACK WORK
+ROLLBACK WORK.
+SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_total_despues).
+cl_demo_output=>write( |Tras ROLLBACK WORK -> Antes: { lv_total_antes } · Durante: { lv_total_durante } · Después: { lv_total_despues }| ).
+cl_demo_output=>display( ).
