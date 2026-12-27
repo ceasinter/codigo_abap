@@ -1,0 +1,61 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA20
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa20.
+
+TYPES: BEGIN OF ty_producto,
+         nombre TYPE string,
+         precio TYPE p LENGTH 8 DECIMALS 2,
+       END OF ty_producto,
+
+       tty_producto TYPE STANDARD TABLE OF ty_producto WITH EMPTY KEY,
+       ty_total     TYPE p LENGTH 8 DECIMALS 2.
+
+DATA(lt_productos) = VALUE tty_producto(
+( nombre = 'Teclado' precio = '25.50' )
+( nombre = 'Mouse' precio = '12.00' )
+( nombre = 'Monitor' precio = '180.00' )
+).
+
+WRITE: / 'Listado General de Productos'.
+ULINE.
+WRITE: / '|Producto                 | Precio          |'.
+LOOP AT lt_productos INTO DATA(ls_lista_productos).
+  WRITE: / ls_lista_productos-nombre, ls_lista_productos-precio.
+ENDLOOP.
+
+SKIP.
+ULINE.
+WRITE: / 'Productos con precios mayores a 15. Usando LOOP'.
+ULINE.
+DATA lv_total_precios TYPE p LENGTH 8 DECIMALS 2.
+WRITE: / 'Producto | Precio'.
+LOOP AT lt_productos ASSIGNING FIELD-SYMBOL(<fs_producto>) WHERE precio > 15.
+  lv_total_precios = lv_total_precios + <fs_producto>-precio.
+  WRITE: / <fs_producto>-nombre, <fs_producto>-precio.
+ENDLOOP.
+SKIP.
+WRITE:  |Suma de Precios mayores a 15,00..: { lv_total_precios }|.
+
+
+SKIP.
+ULINE.
+WRITE: / 'Productos con precios mayores a 15. Usando REDUCE'.
+ULINE.
+WRITE: / 'Producto | Precio'.
+LOOP AT lt_productos ASSIGNING FIELD-SYMBOL(<fs_product>) WHERE precio > 15.
+  lv_total_precios = lv_total_precios + <fs_product>-precio.
+  WRITE: / <fs_product>-nombre, <fs_product>-precio.
+ENDLOOP.
+SKIP.
+" 3. Calcular la suma con REDUCE filtrando los mayores a 15.00
+DATA(lv_total) = REDUCE ty_total(
+  INIT suma = CONV ty_total( 0 )
+  FOR ls_prod IN lt_productos WHERE ( precio > 15 )
+  NEXT suma = suma + ls_prod-precio
+).
+
+" 4. Mostrar el resultado en pantalla
+WRITE: / |Suma de Precios mayores a 15,00..: { lv_total }|.
