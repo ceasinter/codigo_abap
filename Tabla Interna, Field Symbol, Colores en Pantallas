@@ -1,0 +1,57 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA22
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa22.
+
+TYPES: BEGIN OF ty_materiales,
+         material    TYPE matnr,
+         descripcion TYPE maktx,
+         stock       TYPE i,
+         min_stock   TYPE i,
+       END OF          ty_materiales,
+
+       tty_materiales TYPE STANDARD TABLE OF ty_materiales WITH EMPTY KEY.
+
+DATA(lt_materiales) = VALUE tty_materiales(
+( material = '1101' descripcion = 'MATERIAL 01' stock = 10 min_stock = 2 )
+( material = '1102' descripcion = 'MATERIAL 02' stock = 45 min_stock = 100 )
+( material = '1103' descripcion = 'MATERIAL 03' stock = 33 min_stock = 55 )
+).
+
+" 1. Activamos el color para el título principal (ej. Azul encabezado)
+FORMAT COLOR COL_POSITIVE INTENSIFIED ON.
+WRITE: / 'Listado de Materiales con Stock Actual menor a Stock Mínimo'.
+FORMAT COLOR OFF. " Importante apagarlo para que no pinte el resto del reporte
+
+ULINE AT /1(86).
+
+" 1. Encabezado con anchos fijos (usamos sy-vline para las líneas verticales)
+FORMAT COLOR COL_KEY INTENSIFIED ON.
+WRITE: / sy-vline,
+         |{ 'Material'     WIDTH = 15 }|, sy-vline,
+         |{ 'Descripción'  WIDTH = 30 }|, sy-vline,
+         |{ 'Stock Actual' WIDTH = 14 ALIGN = RIGHT }|, sy-vline,
+         |{ 'Stock Mínimo' WIDTH = 14 ALIGN = RIGHT }|, sy-vline.
+FORMAT COLOR OFF.
+ULINE AT /1(86).
+
+" Recorriendo la Tabla.
+LOOP AT lt_materiales ASSIGNING FIELD-SYMBOL(<fs_material>).
+  IF <fs_material>-stock < <fs_material>-min_stock.
+    WRITE: / sy-vline,
+             |{ <fs_material>-material    WIDTH = 15 }|, sy-vline,
+             |{ <fs_material>-descripcion WIDTH = 30 }|, sy-vline,
+             |{ <fs_material>-stock       WIDTH = 14 ALIGN = RIGHT }|, sy-vline,
+             |{ <fs_material>-min_stock   WIDTH = 14 ALIGN = RIGHT }|, sy-vline.
+    DATA(lv_encontrado) = abap_true. " Marcamos que se imprimió al menos una fila
+  ENDIF.
+ENDLOOP.
+
+" Llenar o indicar que no se encontraron registros.
+IF lv_encontrado = abap_true.
+  ULINE AT /1(86). " Ajusta el 86 al ancho exacto de tu tabla para que no sobre línea a la derecha
+ELSE.
+  WRITE: / 'No se encontraron materiales con stock bajo.'.
+ENDIF.
