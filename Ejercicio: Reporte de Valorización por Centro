@@ -1,0 +1,122 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA25
+*&---------------------------------------------------------------------*
+*&  Ejercicio: Reporte de Valorización de Inventario por Centro        *
+*&---------------------------------------------------------------------*
+REPORT zceas_programa25.
+
+TYPES: BEGIN OF ty_salida,
+         werks       TYPE mard-werks,
+         lgort       TYPE mard-lgort,
+         matnr       TYPE mard-matnr,
+         maktx       TYPE makt-maktx,
+         labst       TYPE mard-labst,
+         verpr       TYPE mbew-verpr,
+         valor_total TYPE p LENGTH 13 DECIMALS 2,
+       END OF ty_salida,
+
+       tty_salida TYPE STANDARD TABLE OF ty_salida WITH EMPTY KEY.
+
+DATA lt_salida TYPE tty_salida.
+
+" Variables auxiliares solo para dar tipo a los SELECT-OPTIONS
+DATA: gv_werks TYPE mard-werks,
+      gv_matnr TYPE mara-matnr.
+
+" Bloque visual de parámetros en pantalla
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: s_werks FOR gv_werks OBLIGATORY,
+                  s_matnr FOR gv_matnr.
+SELECTION-SCREEN END OF BLOCK b1.
+
+START-OF-SELECTION.
+
+  SELECT a~werks,
+         a~lgort,
+         a~matnr,
+         b~maktx,
+         a~labst,
+         c~verpr,
+         c~peinh
+      FROM mard AS a
+      INNER JOIN mbew AS c
+        ON  c~matnr = a~matnr
+        AND c~bwkey = a~werks   " En SAP estándar, el Área de Valoración (BWKEY) equivale al Centro (WERKS)
+      LEFT OUTER JOIN makt AS b
+        ON  b~matnr = a~matnr
+        AND b~spras = 'E'    " Acá selecciono idioma Inglés para tomar los registros en ese idioma.
+*        AND b~spras = @sy-langu    " Idioma de conexión del usuario
+      WHERE a~werks IN @s_werks
+        AND a~matnr IN @s_matnr
+        AND a~labst > 0
+      INTO TABLE @DATA(lt_datos).
+
+  " Validación obligatoria tras todo SELECT
+  IF sy-subrc <> 0.
+    MESSAGE 'No se encontraron datos para los filtros ingresados.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  DATA lv_valor_total TYPE p LENGTH 13 DECIMALS 2.
+
+  LOOP AT lt_datos ASSIGNING FIELD-SYMBOL(<fs_dato>).
+
+    " Validación obligatoria: evitar división por cero
+    IF <fs_dato>-peinh > 0.
+      lv_valor_total = ( <fs_dato>-verpr / <fs_dato>-peinh ) * <fs_dato>-labst.
+    ELSE.
+      lv_valor_total = 0.
+    ENDIF.
+
+    " Agregamos la fila procesada a la tabla final usando VALUE + BASE
+    lt_salida = VALUE #( BASE lt_salida
+      ( werks       = <fs_dato>-werks
+        lgort       = <fs_dato>-lgort
+        matnr       = <fs_dato>-matnr
+        maktx       = <fs_dato>-maktx
+        labst       = <fs_dato>-labst
+        verpr       = <fs_dato>-verpr
+        valor_total = lv_valor_total )
+    ).
+
+  ENDLOOP.
+
+  " 3. Visualización en ALV moderno (CL_SALV_TABLE)
+  TRY.
+      " Creamos la instancia del ALV pasándole nuestra tabla final lt_salida
+      cl_salv_table=>factory(
+        IMPORTING
+          r_salv_table = DATA(lo_alv)
+        CHANGING
+          t_table      = lt_salida ).
+
+      " Activamos todos los botones estándar (Excel, filtros, ordenar, etc.)
+      lo_alv->get_functions( )->set_all( abap_true ).
+
+      " Ajustamos automáticamente el ancho de todas las columnas al contenido
+      lo_alv->get_columns( )->set_optimize( abap_true ).
+
+      " Le ponemos título personalizado a la columna calculada (no viene del diccionario)
+      DATA(lo_col_total) = lo_alv->get_columns( )->get_column( 'VALOR_TOTAL' ).
+      lo_col_total->set_short_text( 'Val.Total' ).
+      lo_col_total->set_medium_text( 'Valor Total' ).
+      lo_col_total->set_long_text( 'Valor Total Stock' ).
+
+      " 1. Sumatoria total en la columna VALOR_TOTAL
+      DATA(lo_aggrs) = lo_alv->get_aggregations( ).
+      lo_aggrs->add_aggregation(
+        columnname  = 'VALOR_TOTAL'
+        aggregation = if_salv_c_aggregation=>total ).
+
+      " 2. Subtotal automático por cada Almacén (LGORT)
+      DATA(lo_sorts) = lo_alv->get_sorts( ).
+      lo_sorts->add_sort(
+        columnname = 'LGORT'
+        subtotal   = abap_true ).
+
+      " Mostramos el reporte en pantalla
+      lo_alv->display( ).
+
+    CATCH cx_salv_msg INTO DATA(lx_error).
+      MESSAGE lx_error->get_text( ) TYPE 'E'.
+  ENDTRY.
