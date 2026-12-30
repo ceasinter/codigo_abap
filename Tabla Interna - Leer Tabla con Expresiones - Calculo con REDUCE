@@ -1,0 +1,66 @@
+REPORT zceas_programa24.
+
+CONSTANTS lc_ancho TYPE i VALUE 68.
+
+TYPES: BEGIN OF ty_cliente,
+         id_cliente TYPE char5,
+         nombre     TYPE string,
+       END OF ty_cliente,
+
+       BEGIN OF ty_pedido,
+         id_pedido  TYPE char5,
+         id_cliente TYPE char5,
+         monto      TYPE p LENGTH 8 DECIMALS 2,
+       END OF ty_pedido,
+
+       tty_cliente TYPE SORTED TABLE OF ty_cliente WITH UNIQUE KEY id_cliente,
+       tty_pedido  TYPE STANDARD TABLE OF ty_pedido WITH EMPTY KEY,
+       ty_total    TYPE p LENGTH 10 DECIMALS 2. " Tipo auxiliar para REDUCE
+
+DATA(lt_clientes) = VALUE tty_cliente(
+  ( id_cliente = 'C1101' nombre = 'CLIENTE 01' )
+  ( id_cliente = 'C1102' nombre = 'CLIENTE 02' )
+  ( id_cliente = 'C1103' nombre = 'CLIENTE 03' )
+).
+
+DATA(lt_pedidos) = VALUE tty_pedido(
+  ( id_pedido = 'P2101' id_cliente = 'C1101' monto = '1250.25' )
+  ( id_pedido = 'P2102' id_cliente = 'C1102' monto = '8350.75' )
+  ( id_pedido = 'P2103' id_cliente = 'C1103' monto = '45311.00' )
+  ( id_pedido = 'P2104' id_cliente = 'C1104' monto = '18325.85' )
+).
+
+" Encabezado
+FORMAT COLOR COL_KEY INTENSIFIED ON.
+WRITE: / sy-vline,
+
+         |{ 'Pedido'     WIDTH = 15 }|, sy-vline,
+         |{ 'Cliente'    WIDTH = 30 }|, sy-vline,
+         |{ 'Monto'      WIDTH = 14 ALIGN = RIGHT }|, sy-vline.
+FORMAT COLOR OFF.
+
+" Recorrido moderno sin READ TABLE ni variables auxiliares
+LOOP AT lt_pedidos ASSIGNING FIELD-SYMBOL(<fs_pedido>).
+
+  " 1. Expresión de tabla con OPTIONAL: si no encuentra, devuelve la estructura vacía sin dar dump
+  DATA(lv_nombre) = VALUE #( lt_clientes[ id_cliente = <fs_pedido>-id_cliente ]-nombre
+                             DEFAULT 'Cliente Desconocido' ).
+
+  WRITE: / sy-vline,
+
+           |{ <fs_pedido>-id_pedido WIDTH = 15 }|, sy-vline,
+           |{ lv_nombre             WIDTH = 30 }|, sy-vline,
+           |{ <fs_pedido>-monto     WIDTH = 14 ALIGN = RIGHT NUMBER = USER }|, sy-vline.
+
+ENDLOOP.
+
+ULINE AT /1(lc_ancho).
+
+" 2. Cálculo funcional del total con REDUCE (sin acumular dentro del LOOP)
+DATA(lv_total) = REDUCE ty_total( INIT suma TYPE ty_total
+                                  FOR ls_ped IN lt_pedidos
+                                  NEXT suma = suma + ls_ped-monto ).
+
+FORMAT COLOR COL_TOTAL INTENSIFIED ON.
+WRITE: / |Total Facturado: { lv_total NUMBER = USER }|.
+FORMAT COLOR OFF.
