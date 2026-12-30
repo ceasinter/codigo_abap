@@ -1,0 +1,135 @@
+* Resumen Comercial de Pedidos por Cliente (`ZCEAS_PROGRAMA26`)
+
+## 📋 Descripción del Requerimiento
+Programa reporte en ABAP (Módulo SD - Ventas y Distribución) desarrollado para consolidar los pedidos de venta por cliente y moneda, permitiendo a la Gerencia Comercial identificar a los compradores principales, su volumen de ítems adquiridos y el monto neto total facturado.
+
+## ⚙️ Características Principales
+* **Pantalla de Selección:** Filtros por Organización de Ventas (`VKORG`, obligatorio), Fecha de Creación (`ERDAT`, opcional) y Solicitante/Cliente (`KUNNR`, opcional) mediante `SELECT-OPTIONS`.
+* **Extracción Optimizada (Open SQL):** Consulta relacional mediante `INNER JOIN` y `LEFT OUTER JOIN` sobre las tablas estándar `VBAK` (Cabecera de pedido), `VBAP` (Posición de pedido) y `KNA1` (Maestro de clientes), filtrando posiciones con valor neto positivo (`NETWR > 0`).
+* **Agrupación y Consolidación en Memoria:** Uso de **`LOOP AT ... GROUP BY`** por Cliente (`KUNNR`), Nombre (`NAME1`) y Moneda (`WAERK`), aprovechando `GROUP SIZE` para el conteo de ítems y el operador funcional **`REDUCE`** para la sumatoria de montos netos por grupo.
+* **Visualización ALV (`CL_SALV_TABLE`):**
+  * Optimización automática de columnas y barra de herramientas estándar habilitada.
+  * Ordenamiento descendente automático por Valor Neto (`NETWR`) para destacar a los clientes con mayor volumen de compra.
+  * Fila de sumatoria total automática sobre el monto neto consolidado.
+
+## 🛠️ Tecnologías y Sintaxis Aplicada
+* ABAP 7.40+ (`LOOP AT ... GROUP BY`, `GROUP SIZE`, `IN GROUP`, operador `REDUCE`, `VALUE`, `CONV`, declaraciones inline `DATA(...)` y *Field Symbols*).
+* Open SQL moderno y visualización ALV orientada a objetos (`CL_SALV_TABLE`).
+
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA26
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa26.
+
+"Estructura para los campos de Salida en el ALV.
+TYPES: BEGIN OF ty_salida,
+         kunnr      TYPE vbak-kunnr,
+         name1      TYPE kna1-name1,
+         cant_items TYPE i,
+         waerk      TYPE vbak-waerk,
+         netwr      TYPE vbap-netwr,
+       END OF ty_salida,
+
+       tty_salida TYPE STANDARD TABLE OF ty_salida WITH EMPTY KEY.
+
+DATA lt_salida TYPE tty_salida.
+
+"Variables auxiliares solo para dar tipo a los select-options
+DATA: gv_vkorg TYPE vbak-vkorg,
+      gv_erdat TYPE vbak-erdat,
+      gv_kunnr TYPE vbak-kunnr.
+
+" Bloque visual de parámetros en pantalla
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: s_vkorg FOR gv_vkorg OBLIGATORY,
+                  s_erdat FOR gv_erdat,
+                  s_kunnr FOR gv_kunnr.
+SELECTION-SCREEN END OF BLOCK b1.
+
+START-OF-SELECTION.
+
+  SELECT a~vbeln,
+         a~kunnr,
+         a~vkorg,
+         a~waerk,
+         b~posnr,
+         b~netwr,
+         c~name1
+      FROM vbak AS a
+      INNER JOIN vbap AS b
+        ON  b~vbeln = a~vbeln
+      LEFT OUTER JOIN kna1 AS c
+        ON  c~kunnr = a~kunnr
+      WHERE a~vkorg IN @s_vkorg
+        AND a~erdat IN @s_erdat
+        AND a~kunnr IN @s_kunnr
+        AND b~netwr > 0
+      INTO TABLE @DATA(lt_datos).
+
+  " Validación obligatoria tras todo SELECT
+  IF sy-subrc <> 0.
+    MESSAGE 'No se encontraron datos para los filtros ingresados.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  " 2. Agrupación por Cliente, Nombre y Moneda
+  LOOP AT lt_datos ASSIGNING FIELD-SYMBOL(<fs_dato>)
+       GROUP BY ( kunnr = <fs_dato>-kunnr
+                  name1 = <fs_dato>-name1
+                  waerk = <fs_dato>-waerk
+                  size  = GROUP SIZE )   " Cuenta automáticamente cuántos ítems tiene cada grupo
+       ASSIGNING FIELD-SYMBOL(<fs_grupo>).
+
+    " Sumamos el campo NETWR únicamente de las filas que pertenecen a este grupo
+    DATA(lv_total_neto) = REDUCE vbap-netwr(
+      INIT suma = CONV vbap-netwr( 0 )
+      FOR ls_item IN GROUP <fs_grupo>
+      NEXT suma = suma + ls_item-netwr
+    ).
+
+    " Agregamos la fila consolidada a nuestra tabla final lt_salida
+    lt_salida = VALUE #( BASE lt_salida
+      ( kunnr      = <fs_grupo>-kunnr
+        name1      = <fs_grupo>-name1
+        cant_items = <fs_grupo>-size
+        waerk      = <fs_grupo>-waerk
+        netwr      = lv_total_neto )
+    ).
+
+  ENDLOOP.
+
+  " 3. Visualización en ALV moderno (CL_SALV_TABLE)
+  TRY.
+      cl_salv_table=>factory(
+        IMPORTING
+          r_salv_table = DATA(lo_alv)
+        CHANGING
+          t_table      = lt_salida ).
+
+      " Activamos barra de herramientas completa y optimizamos ancho de columnas
+      lo_alv->get_functions( )->set_all( abap_true ).
+      lo_alv->get_columns( )->set_optimize( abap_true ).
+
+      " Título personalizado para nuestra columna calculada CANT_ITEMS
+      DATA(lo_col_items) = lo_alv->get_columns( )->get_column( 'CANT_ITEMS' ).
+      lo_col_items->set_short_text( 'Cant.Ítems' ).
+      lo_col_items->set_medium_text( 'Cant. Ítems' ).
+      lo_col_items->set_long_text( 'Cantidad de Ítems Comprados' ).
+
+      " Ordenamos de mayor a menor por Monto Neto para destacar a los clientes principales
+      lo_alv->get_sorts( )->add_sort(
+        columnname = 'NETWR'
+        sequence   = if_salv_c_sort=>sort_down ).
+
+      " Sumatoria total automática en la columna NETWR
+      lo_alv->get_aggregations( )->add_aggregation(
+        columnname  = 'NETWR'
+        aggregation = if_salv_c_aggregation=>total ).
+
+      lo_alv->display( ).
+
+    CATCH cx_salv_msg INTO DATA(lx_error).
+      MESSAGE lx_error->get_text( ) TYPE 'E'.
+  ENDTRY.
