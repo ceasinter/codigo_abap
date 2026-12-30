@@ -1,0 +1,43 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA30
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa30.
+
+SELECT FROM sflight
+  FIELDS carrid, connid, fldate, seatsmax, seatsocc, price, currency
+  INTO TABLE @DATA(gt_vuelos)
+  UP TO 50 ROWS.
+
+TRY.
+    " 1. Crear el ALV: el catálogo se genera solo, a partir de la tabla
+    cl_salv_table=>factory( IMPORTING r_salv_table = DATA(go_alv)
+                            CHANGING  t_table      = gt_vuelos ).
+
+    " 2. Ajustar las columnas: es el equivalente al catálogo de campos
+    DATA(go_columnas) = go_alv->get_columns( ).
+    go_columnas->set_optimize( abap_true ).               " ancho según el contenido
+
+    DATA(go_col) = CAST cl_salv_column_table( go_columnas->get_column( 'CARRID' ) ).
+    go_col->set_key( abap_true ).                         " KEY: columna clave
+
+    go_col ?= go_columnas->get_column( 'SEATSOCC' ).
+    go_col->set_short_text( 'Ocupadas' ).                 " SELTEXT_S, _M y _L
+    go_col->set_medium_text( 'Plazas ocupadas' ).
+    go_col->set_long_text( 'Plazas ocupadas' ).
+
+    go_col ?= go_columnas->get_column( 'CURRENCY' ).
+    go_col->set_visible( abap_true ).                    " NO_OUT: oculta, pero se puede añadir
+
+    " 3. Totales: el equivalente a DO_SUM
+    go_alv->get_aggregations( )->add_aggregation( columnname = 'SEATSOCC' ).
+    go_alv->get_aggregations( )->add_aggregation( columnname = 'PRICE' ).
+
+    " 4. Botones estándar (ordenar, filtrar, exportar…) y mostrar
+    go_alv->get_functions( )->set_all( abap_true ).
+    go_alv->display( ).
+
+  CATCH cx_salv_msg cx_salv_not_found cx_salv_data_error cx_salv_existing.
+    MESSAGE 'No se ha podido crear el listado' TYPE 'I'.
+ENDTRY.
