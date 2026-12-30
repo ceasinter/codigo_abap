@@ -1,0 +1,137 @@
+# Auditoría de Movimientos de Inventario - Kardex (`ZCEAS_PROGRAMA27`)
+
+## 📋 Descripción del Requerimiento
+Programa reporte en ABAP (Módulo MM-IM / S/4HANA) desarrollado para auditar los movimientos de mercancía (entradas, salidas, traspasos y ajustes) por centro logístico, calculando el impacto neto real sobre el stock de cada material.
+
+## ⚙️ Características Principales
+* **Pantalla de Selección:** Filtros dinámicos mediante `SELECT-OPTIONS` por Centro (`WERKS`, obligatorio), Fecha de Contabilización (`BUDAT`, opcional) y Clase de Movimiento (`BWART`, opcional).
+* **Extracción S/4HANA (`MATDOC`):** Consulta directa sobre la tabla unificada de documentos de material de S/4HANA (`MATDOC`) cruzada mediante `LEFT OUTER JOIN` con `MAKT` para obtener las descripciones de los productos, filtrando movimientos con cantidad mayor a cero (`MENGE > 0`).
+* **Transformación Funcional (`VALUE` + `FOR` + `COND #`):**
+  * Interpretación del indicador Debe/Haber (`SHKZG`) para etiquetar cada movimiento como `ENTRADA (+)` (`'S'`) o `SALIDA (-)` (`'H'`).
+  * Conversión de signo matemático sobre las cantidades movidas (`CANT_CON_SIGNO`) para reflejar disminuciones de stock en salidas.
+* **Visualización ALV (`CL_SALV_TABLE`):**
+  * Optimización automática de columnas y barra de herramientas estándar habilitada.
+  * Títulos personalizados para las columnas calculadas (`TIPO_MOV` y `CANT_CON_SIGNO`).
+  * Sumatoria total y subtotales automáticos agrupados por Material (`MATNR`) para determinar el saldo neto movido por producto.
+
+
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA27
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa27.
+
+"Estructura para los campos de Salida en el ALV.
+TYPES: BEGIN OF ty_salida,
+         mblnr          TYPE matdoc-mblnr,
+         zeile          TYPE matdoc-zeile,
+         budat          TYPE matdoc-budat,
+         bwart          TYPE matdoc-bwart,
+         tipo_mov       TYPE char15,
+         matnr          TYPE matdoc-matnr,
+         maktx          TYPE makt-maktx,
+         lgort          TYPE matdoc-lgort,
+         cant_con_signo TYPE matdoc-menge,
+         meins          TYPE matdoc-meins,
+       END OF ty_salida,
+
+       tty_salida TYPE STANDARD TABLE OF ty_salida WITH EMPTY KEY.
+
+DATA lt_salida TYPE tty_salida.
+
+"Variables auxiliares solo para dar tipo a los select-options
+DATA: gv_werks TYPE matdoc-werks,
+      gv_budat TYPE matdoc-budat,
+      gv_bwart TYPE matdoc-bwart.
+
+" Bloque visual de parámetros en pantalla
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: s_werks FOR gv_werks OBLIGATORY,
+                  s_budat FOR gv_budat,
+                  s_bwart FOR gv_bwart.
+SELECTION-SCREEN END OF BLOCK b1.
+
+START-OF-SELECTION.
+
+  SELECT a~mblnr,
+         a~zeile,
+         a~budat,
+         a~bwart,
+         a~matnr,
+         a~werks,
+         a~lgort,
+         a~shkzg,
+         a~menge,
+         a~meins,
+         b~maktx
+        FROM matdoc AS a
+        LEFT OUTER JOIN makt AS b
+          ON  b~matnr = a~matnr
+          AND b~spras = 'E'
+        WHERE a~werks IN @s_werks
+          AND a~budat IN @s_budat
+          AND a~bwart IN @s_bwart
+          AND a~menge > 0
+        INTO TABLE @DATA(lt_datos).
+
+  " Validación obligatoria tras todo SELECT
+  IF sy-subrc <> 0.
+    MESSAGE 'No se encontraron datos para los filtros ingresados.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  " 2. Transformación de datos con expresiones modernas (VALUE + COND #)
+  lt_salida = VALUE #(
+    FOR ls_dato IN lt_datos
+    ( mblnr          = ls_dato-mblnr
+      zeile          = ls_dato-zeile
+      budat          = ls_dato-budat
+      bwart          = ls_dato-bwart
+      tipo_mov       = COND #( WHEN ls_dato-shkzg = 'S' THEN 'ENTRADA (+)'
+                               WHEN ls_dato-shkzg = 'H' THEN 'SALIDA (-)'
+                               ELSE 'OTRO' )
+      matnr          = ls_dato-matnr
+      maktx          = ls_dato-maktx
+      lgort          = ls_dato-lgort
+      cant_con_signo = COND #( WHEN ls_dato-shkzg = 'H' THEN ls_dato-menge * -1
+                               ELSE ls_dato-menge )
+      meins          = ls_dato-meins )
+  ).
+
+  " 3. Visualización en ALV moderno (CL_SALV_TABLE)
+  TRY.
+      cl_salv_table=>factory(
+        IMPORTING
+          r_salv_table = DATA(lo_alv)
+        CHANGING
+          t_table      = lt_salida ).
+
+      lo_alv->get_functions( )->set_all( abap_true ).
+      lo_alv->get_columns( )->set_optimize( abap_true ).
+
+      " Títulos personalizados para las dos columnas calculadas
+      DATA(lo_col_tipo) = lo_alv->get_columns( )->get_column( 'TIPO_MOV' ).
+      lo_col_tipo->set_short_text( 'Tipo Mov.' ).
+      lo_col_tipo->set_medium_text( 'Tipo Movimiento' ).
+      lo_col_tipo->set_long_text( 'Tipo de Movimiento (Entrada/Salida)' ).
+
+      DATA(lo_col_cant) = lo_alv->get_columns( )->get_column( 'CANT_CON_SIGNO' ).
+      lo_col_cant->set_short_text( 'Cant.Neta' ).
+      lo_col_cant->set_medium_text( 'Cantidad Neta' ).
+      lo_col_cant->set_long_text( 'Cantidad Movida con Signo' ).
+
+      " Sumatoria y Subtotal por Material (MATNR) para ver el saldo neto de cada producto
+      lo_alv->get_aggregations( )->add_aggregation(
+        columnname  = 'CANT_CON_SIGNO'
+        aggregation = if_salv_c_aggregation=>total ).
+
+      lo_alv->get_sorts( )->add_sort(
+        columnname = 'MATNR'
+        subtotal   = abap_true ).
+
+      lo_alv->display( ).
+
+    CATCH cx_salv_msg INTO DATA(lx_error).
+      MESSAGE lx_error->get_text( ) TYPE 'E'.
+  ENDTRY.
