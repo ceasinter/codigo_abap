@@ -1,0 +1,61 @@
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA23
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa23.
+
+TYPES: BEGIN OF ty_materiales,
+         material    TYPE matnr,
+         descripcion TYPE maktx,
+         stock       TYPE i,
+         min_stock   TYPE i,
+       END OF          ty_materiales,
+
+       tty_materiales TYPE STANDARD TABLE OF ty_materiales WITH EMPTY KEY.
+
+CONSTANTS lc_ancho TYPE i VALUE 86.
+
+DATA(lt_materiales) = VALUE tty_materiales(
+( material = '1101' descripcion = 'MATERIAL 01' stock = 10 min_stock = 2 )
+( material = '1102' descripcion = 'MATERIAL 02' stock = 45 min_stock = 100 )
+( material = '1103' descripcion = 'MATERIAL 03' stock = 33 min_stock = 55 )
+).
+
+" Filtrado directo sin generar filas vacías
+DATA(lt_bajo_stock) = VALUE tty_materiales(
+  FOR ls_mat IN lt_materiales
+  ( LINES OF COND #( WHEN ls_mat-stock < ls_mat-min_stock
+                     THEN VALUE #( ( ls_mat ) ) ) )
+).
+
+FORMAT COLOR COL_POSITIVE INTENSIFIED ON.
+WRITE: / 'Listado de Materiales con Stock Actual menor a Stock Mínimo'.
+FORMAT COLOR OFF. " Importante apagarlo para que no pinte el resto del reporte
+
+ULINE AT /1(lc_ancho).
+
+" 1. Encabezado con anchos fijos (usamos sy-vline para las líneas verticales)
+FORMAT COLOR COL_KEY INTENSIFIED ON.
+WRITE: / sy-vline,
+         |{ 'Material'     WIDTH = 15 }|, sy-vline,
+         |{ 'Descripción'  WIDTH = 30 }|, sy-vline,
+         |{ 'Stock Actual' WIDTH = 14 ALIGN = RIGHT }|, sy-vline,
+         |{ 'Stock Mínimo' WIDTH = 14 ALIGN = RIGHT }|, sy-vline.
+FORMAT COLOR OFF.
+ULINE AT /1(lc_ancho).
+
+" 3. Mostramos los datos (ya no necesitas el IF adentro porque la tabla viene limpia)
+IF lt_bajo_stock IS NOT INITIAL.
+  LOOP AT lt_bajo_stock ASSIGNING FIELD-SYMBOL(<fs_bajo>).
+    WRITE: / sy-vline,
+
+             |{ <fs_bajo>-material    WIDTH = 15 }|, sy-vline,
+             |{ <fs_bajo>-descripcion WIDTH = 30 }|, sy-vline,
+             |{ <fs_bajo>-stock       WIDTH = 14 ALIGN = RIGHT }|, sy-vline,
+             |{ <fs_bajo>-min_stock   WIDTH = 14 ALIGN = RIGHT }|, sy-vline.
+  ENDLOOP.
+  ULINE AT /1(lc_ancho).
+ELSE.
+  WRITE: / 'No se encontraron materiales con stock bajo.'.
+ENDIF.
