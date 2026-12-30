@@ -1,0 +1,163 @@
+# Reporte de Antigüedad de Saldos / Partidas Abiertas FI-AR (`ZCEAS_PROGRAMA29`)
+
+## 📋 Descripción del Requerimiento
+Programa reporte en ABAP (Módulo FI-AR - Cuentas por Cobrar) desarrollado para el área de Cobranzas y Tesorería, permitiendo consultar las facturas pendientes de cobro por sociedad financiera, calcular su vencimiento real, determinar los días de atraso y clasificar el riesgo de cartera.
+
+## ⚙️ Características Principales
+* **Pantalla de Selección:** Filtros dinámicos mediante `SELECT-OPTIONS` por Sociedad (`BUKRS`, obligatorio) y Cliente (`KUNNR`, opcional), más parámetro de Fecha de Corte (`P_FECHA`) para simular antigüedad de saldos a cualquier fecha.
+* **Extracción Financiera (`BSID` + `KNA1`):** Consulta sobre la vista de compatibilidad de partidas abiertas de clientes (`BSID`) cruzada mediante `LEFT OUTER JOIN` con el maestro de clientes (`KNA1`) para obtener la razón social.
+* **Lógica de Cobranzas y Aritmética de Fechas:**
+  * Cálculo de **Fecha de Vencimiento Neta** sumando los días de condición de pago (`ZBD1T`) a la fecha base (`ZFBDT`).
+  * Cálculo de **Días de Mora** comparando la fecha de corte ingresada contra el vencimiento neto.
+  * Clasificación automática del **Estado de Cobranza** mediante `COND #` (`AL DÍA / POR VENCER`, `MORA TEMPRANA (1-30)`, `MORA CRÍTICA (+30)`) y ajuste de signo según el indicador Debe/Haber (`SHKZG`).
+* **Visualización ALV (`CL_SALV_TABLE`):**
+  * Optimización automática de columnas, manejo completo de excepciones ALV (`cx_salv_msg`, `cx_salv_data_error`, `cx_salv_not_found`, `cx_salv_existing`) y barra de herramientas estándar.
+  * Sumatoria total y subtotales automáticos agrupados por Cliente (`KUNNR`).
+
+
+*&---------------------------------------------------------------------*
+*& Report ZCEAS_PROGRAMA29
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zceas_programa29.
+
+"Estructura para los campos de Salida en el ALV.
+TYPES: BEGIN OF ty_salida,
+         bukrs      TYPE bsid-bukrs,
+         kunnr      TYPE bsid-kunnr,
+         name1      TYPE kna1-name1,
+         belnr      TYPE bsid-belnr,
+         gjahr      TYPE bsid-gjahr,
+         zfbdt      TYPE bsid-zfbdt,
+         fecha_venc TYPE sy-datum,
+         dias_mora  TYPE i,
+         estado     TYPE char25,
+         importe    TYPE bsid-dmbtr,
+         waers      TYPE bsid-waers,
+       END OF ty_salida,
+
+       tty_salida TYPE STANDARD TABLE OF ty_salida WITH EMPTY KEY.
+
+DATA lt_salida TYPE tty_salida.
+
+"Variables auxiliares solo para dar tipo a los select-options
+DATA: gv_bukrs TYPE bsid-bukrs,
+      gv_kunnr TYPE bsid-kunnr.
+
+" Bloque visual de parámetros en pantalla
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: s_bukrs FOR gv_bukrs OBLIGATORY,
+                  s_kunnr FOR gv_kunnr.
+  PARAMETERS:     p_fecha TYPE sy-datum DEFAULT sy-datum OBLIGATORY.
+SELECTION-SCREEN END OF BLOCK b1.
+
+START-OF-SELECTION.
+
+
+  SELECT a~bukrs,
+         a~kunnr,
+         a~belnr,
+         a~gjahr,
+         a~buzei,
+         a~bldat,
+         a~zfbdt,
+         a~zbd1t,
+         a~shkzg,
+         a~dmbtr,
+         a~waers,
+         b~name1
+        FROM bsid_view AS a
+        LEFT OUTER JOIN kna1 AS b
+          ON b~kunnr = a~kunnr
+        WHERE a~bukrs IN @s_bukrs
+          AND a~kunnr IN @s_kunnr
+          AND a~bldat <= @p_fecha
+        INTO TABLE @DATA(lt_datos).
+
+  " Validación obligatoria tras todo SELECT
+  IF sy-subrc <> 0.
+    MESSAGE 'No se encontraron datos para los filtros ingresados.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  " 2. Cálculo de vencimiento, días de mora e importe con signo
+  DATA: lv_fecha_venc TYPE sy-datum,
+        lv_dias_mora  TYPE i.
+
+  LOOP AT lt_datos ASSIGNING FIELD-SYMBOL(<fs_dato>).
+
+    " Fecha de vencimiento = Fecha base + Días de plazo neto
+    lv_fecha_venc = <fs_dato>-zfbdt + <fs_dato>-zbd1t.
+
+    " Días de mora = Fecha de corte - Fecha de vencimiento
+    lv_dias_mora = p_fecha - lv_fecha_venc.
+
+    lt_salida = VALUE #( BASE lt_salida
+      ( bukrs      = <fs_dato>-bukrs
+        kunnr      = <fs_dato>-kunnr
+        name1      = <fs_dato>-name1
+        belnr      = <fs_dato>-belnr
+        gjahr      = <fs_dato>-gjahr
+        zfbdt      = <fs_dato>-zfbdt
+        fecha_venc = lv_fecha_venc
+        dias_mora  = lv_dias_mora
+        estado     = COND #( WHEN lv_dias_mora <= 0                 THEN 'AL DÍA / POR VENCER'
+                             WHEN lv_dias_mora BETWEEN 1 AND 30     THEN 'MORA TEMPRANA (1-30)'
+                             ELSE 'MORA CRÍTICA (+30)' )
+        importe    = COND #( WHEN <fs_dato>-shkzg = 'H' THEN <fs_dato>-dmbtr * -1
+                             ELSE <fs_dato>-dmbtr )
+        waers      = <fs_dato>-waers )
+    ).
+
+  ENDLOOP.
+
+  " 3. Visualización en ALV moderno (CL_SALV_TABLE)
+  TRY.
+      cl_salv_table=>factory(
+        IMPORTING
+          r_salv_table = DATA(lo_alv)
+        CHANGING
+          t_table      = lt_salida ).
+
+      lo_alv->get_functions( )->set_all( abap_true ).
+      lo_alv->get_columns( )->set_optimize( abap_true ).
+
+      " Títulos personalizados para las 4 columnas calculadas
+      DATA(lo_col_venc) = lo_alv->get_columns( )->get_column( 'FECHA_VENC' ).
+      lo_col_venc->set_short_text( 'Fec.Venc.' ).
+      lo_col_venc->set_medium_text( 'Fecha Vencimiento' ).
+      lo_col_venc->set_long_text( 'Fecha de Vencimiento Neta' ).
+
+      DATA(lo_col_mora) = lo_alv->get_columns( )->get_column( 'DIAS_MORA' ).
+      lo_col_mora->set_short_text( 'Días Mora' ).
+      lo_col_mora->set_medium_text( 'Días de Mora' ).
+      lo_col_mora->set_long_text( 'Días de Mora / Atraso' ).
+
+      DATA(lo_col_est) = lo_alv->get_columns( )->get_column( 'ESTADO' ).
+      lo_col_est->set_short_text( 'Estado' ).
+      lo_col_est->set_medium_text( 'Estado Cobranza' ).
+      lo_col_est->set_long_text( 'Estado de Cobranza' ).
+
+      DATA(lo_col_imp) = lo_alv->get_columns( )->get_column( 'IMPORTE' ).
+      lo_col_imp->set_short_text( 'Importe' ).
+      lo_col_imp->set_medium_text( 'Importe Neto' ).
+      lo_col_imp->set_long_text( 'Importe con Signo' ).
+
+      " Sumatoria total y subtotal por Cliente (KUNNR)
+      lo_alv->get_aggregations( )->add_aggregation(
+        columnname  = 'IMPORTE'
+        aggregation = if_salv_c_aggregation=>total ).
+
+      lo_alv->get_sorts( )->add_sort(
+        columnname = 'KUNNR'
+        subtotal   = abap_true ).
+
+      lo_alv->display( ).
+
+    CATCH cx_salv_msg
+          cx_salv_not_found
+          cx_salv_data_error
+          cx_salv_existing INTO DATA(lx_error).
+      MESSAGE lx_error->get_text( ) TYPE 'E'.
+  ENDTRY.
